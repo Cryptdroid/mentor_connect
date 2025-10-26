@@ -347,7 +347,7 @@ class _FormSubmissionsScreenState extends State<FormSubmissionsScreen> {
                               'Total', submissions.length.toString()),
                           _buildStatCard(
                             'Pending',
-                            snapshot.data!
+                            submissions
                                 .where(
                                     (s) => s.status.toLowerCase() == 'pending')
                                 .length
@@ -355,7 +355,7 @@ class _FormSubmissionsScreenState extends State<FormSubmissionsScreen> {
                           ),
                           _buildStatCard(
                             'Accepted',
-                            snapshot.data!
+                            submissions
                                 .where(
                                     (s) => s.status.toLowerCase() == 'accepted')
                                 .length
@@ -363,7 +363,7 @@ class _FormSubmissionsScreenState extends State<FormSubmissionsScreen> {
                           ),
                           _buildStatCard(
                             'Rejected',
-                            snapshot.data!
+                            submissions
                                 .where(
                                     (s) => s.status.toLowerCase() == 'rejected')
                                 .length

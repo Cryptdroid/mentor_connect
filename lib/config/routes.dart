@@ -148,7 +148,10 @@ class AppRoutes {
         return MaterialPageRoute(builder: (_) => const MyFormsScreen());
 
       case formSubmissions:
-        return MaterialPageRoute(builder: (_) => const FormSubmissionsScreen());
+        final formId = settings.arguments as String?;
+        return MaterialPageRoute(
+          builder: (_) => FormSubmissionsScreen(formId: formId),
+        );
 
       case submissionDetail:
         final submissionId = settings.arguments as String;

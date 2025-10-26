@@ -7,6 +7,7 @@ import '../../models/user_model.dart';
 import '../../services/firestore_service.dart';
 import '../../services/mentorship_service.dart';
 import '../../services/notification_helper.dart';
+import '../../services/file_download_service.dart';
 import '../../providers/user_provider.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/custom_button.dart';
@@ -23,6 +24,7 @@ class SubmissionDetailScreen extends StatefulWidget {
 class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
   final _feedbackController = TextEditingController();
   bool _isUpdating = false;
+  bool _isDownloading = false;
   FormSubmission? _submission;
   Map<String, String> _questionMap = {}; // questionId -> question text
   late Future<FormSubmission?> _submissionFuture;
@@ -221,6 +223,156 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
     }
   }
 
+  Future<void> _downloadSubmission(
+      FormSubmission submission, String format) async {
+    setState(() => _isDownloading = true);
+
+    try {
+      String filePath;
+
+      if (format == 'csv') {
+        filePath = await FileDownloadService.downloadSubmissionAsCSV(
+          submission,
+          _questionMap,
+        );
+      } else {
+        filePath = await FileDownloadService.downloadSubmissionAsTXT(
+          submission,
+          _questionMap,
+        );
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Downloaded successfully!\nSaved to: ${filePath.split('/').last}',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('Error downloading: ${e.toString()}'),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isDownloading = false);
+      }
+    }
+  }
+
+  void _showDownloadOptions(FormSubmission submission) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Download Submission',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Choose file format',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey,
+              ),
+            ),
+            const SizedBox(height: 24),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.green.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.table_chart, color: Colors.green),
+              ),
+              title: const Text(
+                'CSV Format',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle:
+                  const Text('Spreadsheet compatible (Excel, Google Sheets)'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () {
+                Navigator.pop(context);
+                _downloadSubmission(submission, 'csv');
+              },
+            ),
+            const Divider(),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.description, color: Colors.blue),
+              ),
+              title: const Text(
+                'Text Format',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text('Simple text file (easy to read)'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () {
+                Navigator.pop(context);
+                _downloadSubmission(submission, 'txt');
+              },
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildInfoCard(IconData icon, String label, String value) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -337,6 +489,25 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
       appBar: AppBar(
         title: const Text('Submission Details'),
         elevation: 0,
+        actions: [
+          if (_submission != null)
+            IconButton(
+              icon: _isDownloading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.download),
+              onPressed: _isDownloading
+                  ? null
+                  : () => _showDownloadOptions(_submission!),
+              tooltip: 'Download Submission',
+            ),
+        ],
       ),
       body: FutureBuilder<FormSubmission?>(
         future: _submissionFuture,
@@ -502,6 +673,74 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
                     ...submission.responses.entries
                         .map((e) => _buildResponseCard(e.key, e.value))
                         .toList(),
+
+                    const SizedBox(height: 16),
+
+                    // Download button
+                    Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.purple.shade400,
+                            Colors.purple.shade600,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.purple.withOpacity(0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: _isDownloading
+                              ? null
+                              : () => _showDownloadOptions(submission),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 16,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (_isDownloading)
+                                  const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                else
+                                  const Icon(
+                                    Icons.download_rounded,
+                                    color: Colors.white,
+                                    size: 24,
+                                  ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  _isDownloading
+                                      ? 'Downloading...'
+                                      : 'Download Submission',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
 
                     const SizedBox(height: 24),
                     const Text(

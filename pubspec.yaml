@@ -50,6 +50,8 @@ dependencies:
   share_plus: ^7.2.1
   path_provider: ^2.1.1
   shared_preferences: ^2.2.2
+  permission_handler: ^11.0.1
+  csv: ^6.0.0
 
   # Icons
   font_awesome_flutter: ^10.6.0

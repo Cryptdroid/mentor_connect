@@ -7,6 +7,9 @@ import '../../config/routes.dart';
 import '../../config/theme.dart';
 import '../../models/chat_model.dart';
 import '../../services/mentorship_service.dart';
+import '../../services/firestore_service.dart';
+import '../../services/chat_service.dart';
+import '../../services/meeting_service.dart';
 import 'package:intl/intl.dart';
 
 class StudentDashboard extends StatefulWidget {
@@ -42,14 +45,56 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
   @override
   Widget build(BuildContext context) {
+    final authProvider = Provider.of<AuthProvider>(context);
+    final userId = authProvider.firebaseUser?.uid ?? '';
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Student Dashboard'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () {
-              Navigator.pushNamed(context, AppRoutes.notifications);
+          // Notification icon with badge
+          StreamBuilder<int>(
+            stream: userId.isEmpty
+                ? Stream.value(0)
+                : FirestoreService().getUnreadNotificationCount(userId),
+            builder: (context, snapshot) {
+              final unreadCount = snapshot.data ?? 0;
+
+              return Stack(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.notifications_outlined),
+                    onPressed: () {
+                      Navigator.pushNamed(context, AppRoutes.notifications);
+                    },
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      right: 8,
+                      top: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 16,
+                          minHeight: 16,
+                        ),
+                        child: Text(
+                          unreadCount > 9 ? '9+' : '$unreadCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                ],
+              );
             },
           ),
           IconButton(
@@ -62,33 +107,86 @@ class _StudentDashboardState extends State<StudentDashboard> {
       ),
       drawer: _buildDrawer(context),
       body: _buildBody(),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: _onItemTapped,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
-            label: 'Home',
+      bottomNavigationBar: _buildBottomNav(userId),
+    );
+  }
+
+  Widget _buildBottomNav(String userId) {
+    return StreamBuilder<int>(
+      stream: userId.isEmpty
+          ? Stream.value(0)
+          : ChatService().getUnreadMessageCountStream(userId),
+      builder: (context, snapshot) {
+        final unreadChatCount = snapshot.data ?? 0;
+
+        return BottomNavigationBar(
+          currentIndex: _selectedIndex,
+          onTap: _onItemTapped,
+          type: BottomNavigationBarType.fixed,
+          items: [
+            const BottomNavigationBarItem(
+              icon: Icon(Icons.home_outlined),
+              activeIcon: Icon(Icons.home),
+              label: 'Home',
+            ),
+            const BottomNavigationBarItem(
+              icon: Icon(Icons.search_outlined),
+              activeIcon: Icon(Icons.search),
+              label: 'Browse',
+            ),
+            BottomNavigationBarItem(
+              icon: _buildBadgeIcon(
+                Icons.chat_outlined,
+                unreadChatCount,
+              ),
+              activeIcon: _buildBadgeIcon(
+                Icons.chat,
+                unreadChatCount,
+              ),
+              label: 'Chats',
+            ),
+            const BottomNavigationBarItem(
+              icon: Icon(Icons.person_outlined),
+              activeIcon: Icon(Icons.person),
+              label: 'Profile',
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildBadgeIcon(IconData icon, int count) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(icon),
+        if (count > 0)
+          Positioned(
+            right: -6,
+            top: -3,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle,
+              ),
+              constraints: const BoxConstraints(
+                minWidth: 16,
+                minHeight: 16,
+              ),
+              child: Text(
+                count > 9 ? '9+' : '$count',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.search_outlined),
-            activeIcon: Icon(Icons.search),
-            label: 'Browse',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.chat_outlined),
-            activeIcon: Icon(Icons.chat),
-            label: 'Chats',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outlined),
-            activeIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -252,13 +350,29 @@ class _StudentDashboardState extends State<StudentDashboard> {
                     ),
                     const SizedBox(width: 16),
                     Expanded(
-                      child: _buildStatCard(
-                        context,
-                        icon: Icons.event,
-                        label: 'Meetings',
-                        value: '0',
-                        color: Colors.green,
-                      ),
+                      child: user != null
+                          ? FutureBuilder<int>(
+                              future: MeetingService()
+                                  .getUserMeetingCount(user.uid),
+                              builder: (context, snapshot) {
+                                return _buildStatCard(
+                                  context,
+                                  icon: Icons.event,
+                                  label: 'Meetings',
+                                  value: snapshot.hasData
+                                      ? '${snapshot.data}'
+                                      : '0',
+                                  color: Colors.green,
+                                );
+                              },
+                            )
+                          : _buildStatCard(
+                              context,
+                              icon: Icons.event,
+                              label: 'Meetings',
+                              value: '0',
+                              color: Colors.green,
+                            ),
                     ),
                   ],
                 ),
@@ -674,6 +788,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
   }
 
   Widget _buildDrawer(BuildContext context) {
+    final authProvider = Provider.of<AuthProvider>(context);
+    final userId = authProvider.firebaseUser?.uid ?? '';
+
     return Drawer(
       child: Consumer<UserProvider>(
         builder: (context, userProvider, _) {
@@ -737,12 +854,50 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   Navigator.pushNamed(context, AppRoutes.resources);
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.chat),
-                title: const Text('Chats'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.pushNamed(context, AppRoutes.chatList);
+              StreamBuilder<int>(
+                stream: userId.isEmpty
+                    ? Stream.value(0)
+                    : ChatService().getUnreadMessageCountStream(userId),
+                builder: (context, snapshot) {
+                  final unreadCount = snapshot.data ?? 0;
+                  return ListTile(
+                    leading: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Icon(Icons.chat),
+                        if (unreadCount > 0)
+                          Positioned(
+                            right: -4,
+                            top: -4,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: Colors.red,
+                                shape: BoxShape.circle,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 16,
+                                minHeight: 16,
+                              ),
+                              child: Text(
+                                unreadCount > 9 ? '9+' : '$unreadCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    title: const Text('Chats'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.pushNamed(context, AppRoutes.chatList);
+                    },
+                  );
                 },
               ),
               ListTile(

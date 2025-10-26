@@ -262,4 +262,20 @@ class ChatService {
 
     return totalUnread;
   }
+
+  // Get unread message count as stream for real-time updates
+  Stream<int> getUnreadMessageCountStream(String userId) {
+    return _firestore
+        .collection('chats')
+        .where('participants', arrayContains: userId)
+        .snapshots()
+        .map((snapshot) {
+      int totalUnread = 0;
+      for (var doc in snapshot.docs) {
+        final chat = ChatModel.fromMap(doc.data());
+        totalUnread += chat.getUnreadCount(userId);
+      }
+      return totalUnread;
+    });
+  }
 }

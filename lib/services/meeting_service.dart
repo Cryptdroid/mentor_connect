@@ -341,4 +341,26 @@ class MeetingService {
   String _formatDateTime(DateTime dateTime) {
     return '${dateTime.day}/${dateTime.month}/${dateTime.year} at ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
+
+  // Get upcoming meeting count for a user
+  Future<int> getUserMeetingCount(String userId) async {
+    try {
+      final now = DateTime.now();
+      final snapshot = await _firestore
+          .collection('meetings')
+          .where('participants', arrayContains: userId)
+          .where('status', whereIn: ['pending', 'accepted']).get();
+
+      // Filter for future meetings
+      final upcomingMeetings = snapshot.docs.where((doc) {
+        final meeting = Meeting.fromMap(doc.data());
+        return meeting.dateTime.isAfter(now);
+      }).length;
+
+      return upcomingMeetings;
+    } catch (e) {
+      print('Error getting meeting count: $e');
+      return 0;
+    }
+  }
 }
