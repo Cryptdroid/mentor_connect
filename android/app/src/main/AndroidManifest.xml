@@ -6,7 +6,7 @@
         android:maxSdkVersion="32" />
     
     <application
-        android:label="mentorship_app"
+        android:label="MentorConnect"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
